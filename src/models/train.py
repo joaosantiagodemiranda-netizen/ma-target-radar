@@ -51,7 +51,10 @@ LADDER = {
                         + F.EMB_FEATURES + EMB_PCA),
 }
 
-GBM_GRID = [dict(num_leaves=nl, min_child_samples=mc) for nl in (7, 15, 31) for mc in (50, 200)]
+# ~2% positives and a few hundred targets per fold: include very shallow trees and large leaves.
+GBM_GRID = [dict(num_leaves=nl, min_child_samples=mc) for nl in (3, 7, 15, 31) for mc in (50, 200, 400)]
+# M7: equal-weight average of the GBM and logit probabilities on the full feature set
+ENSEMBLE = ("M7_ensemble", ("M5_gbm_emb", "M6_logit_all"))
 LOGIT_GRID = [0.01, 0.1, 1.0]
 
 
@@ -62,7 +65,13 @@ class Winsorizer(BaseEstimator, TransformerMixin):
 
     def fit(self, X, y=None):
         X = np.asarray(X, float)
-        self.lo_, self.hi_ = np.nanquantile(X, self.q[0], axis=0), np.nanquantile(X, self.q[1], axis=0)
+        lo = np.full(X.shape[1], -np.inf)
+        hi = np.full(X.shape[1], np.inf)
+        ok = ~np.isnan(X).all(axis=0)     # columns empty in early folds: leave unclipped
+        if ok.any():
+            lo[ok] = np.nanquantile(X[:, ok], self.q[0], axis=0)
+            hi[ok] = np.nanquantile(X[:, ok], self.q[1], axis=0)
+        self.lo_, self.hi_ = lo, hi
         return self
 
     def transform(self, X):
@@ -151,6 +160,12 @@ def run(p: pd.DataFrame | None = None, E: np.ndarray | None = None,
         print(f"  test {year}: train {len(tr):,} ({int(ytr_all.sum())} targets) | "
               f"test {len(te):,} ({int(yte.sum())} targets)")
     out = pd.concat(preds, ignore_index=True)
+    name, members = ENSEMBLE
+    if all(m in out["model"].unique() for m in members):
+        w = out[out.model.isin(members)].pivot_table(index=["obs_id", "fyear", "y"], columns="model",
+                                                     values="p").reset_index()
+        ens = w[["obs_id", "fyear", "y"]].assign(model=name, p=w[list(members)].mean(axis=1))
+        out = pd.concat([out, ens], ignore_index=True)
     out.to_parquet(P / "oos_predictions.parquet", index=False)
     pd.DataFrame(tuning).to_csv(config.TABLES / "tuning.csv", index=False)
     return out
