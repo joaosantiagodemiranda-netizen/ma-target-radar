@@ -32,21 +32,43 @@ def chunks(text: str, n_words: int = config.EMBED_CHUNK_WORDS,
     return [" ".join(w[i:i + n_words]) for i in range(0, min(len(w), n_words * max_chunks), n_words)]
 
 
-def embed(docs: pd.DataFrame, model_name: str = config.EMBED_MODEL, batch_size: int = 256) -> np.ndarray:
-    from sentence_transformers import SentenceTransformer  # heavy import, GPU step only
-    model = SentenceTransformer(model_name)
+def _encode(model, texts: pd.Series, batch_size: int) -> np.ndarray:
     all_chunks, owner = [], []
-    for i, t in enumerate(docs["item1"]):
+    for i, t in enumerate(texts):
         cs = chunks(t)
         all_chunks.extend(cs)
         owner.extend([i] * len(cs))
-    print(f"encoding {len(all_chunks):,} chunks from {len(docs):,} documents")
     vecs = model.encode(all_chunks, batch_size=batch_size, show_progress_bar=True,
                         convert_to_numpy=True, normalize_embeddings=True)
     owner = np.asarray(owner)
-    out = np.zeros((len(docs), vecs.shape[1]), dtype=np.float32)
+    out = np.zeros((len(texts), vecs.shape[1]), dtype=np.float32)
     np.add.at(out, owner, vecs)
     out /= np.linalg.norm(out, axis=1, keepdims=True).clip(1e-9)
+    return out
+
+
+def embed(docs: pd.DataFrame, model_name: str = config.EMBED_MODEL, batch_size: int = 256) -> np.ndarray:
+    """Encode year by year and checkpoint each year, so a runtime disconnect only loses
+    the year in progress. Rows stay aligned with `docs` (and doc_index.parquet)."""
+    from sentence_transformers import SentenceTransformer  # heavy import
+    model = SentenceTransformer(model_name)
+    parts_dir = config.PROCESSED / "emb_parts"
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    tag = f"{model_name.split('/')[-1]}_c{config.EMBED_MAX_CHUNKS}"
+    n_chunks = sum(len(chunks(t)) for t in docs["item1"])
+    print(f"encoding {n_chunks:,} chunks from {len(docs):,} documents "
+          f"(max {config.EMBED_MAX_CHUNKS} chunk(s)/doc, {model_name})")
+    out = np.zeros((len(docs), model.get_sentence_embedding_dimension()), dtype=np.float32)
+    for y, g in docs.groupby("year", sort=True):
+        f = parts_dir / f"emb_{y}_{tag}.npy"
+        if f.exists() and np.load(f, mmap_mode="r").shape[0] == len(g):
+            out[g.index.to_numpy()] = np.load(f)
+            print(f"  cached: {f.name}")
+            continue
+        E = _encode(model, g["item1"], batch_size)
+        np.save(f, E.astype(np.float16))
+        out[g.index.to_numpy()] = E
+        print(f"  embeddings {y}: {len(g):,} docs")
     return out
 
 
@@ -79,7 +101,11 @@ def build(skip_embeddings: bool = False) -> None:
     docs[idx_cols].to_parquet(config.PROCESSED / "doc_index.parquet", index=False)
     docs.assign(desc=docs["item1"].str[:600])[["cik", "year", "desc"]].to_parquet(
         config.PROCESSED / "descriptions.parquet", index=False)
-    tfidf_neighbors(docs).to_parquet(config.PROCESSED / "tfidf_neighbors.parquet", index=False)
+    tf_path = config.PROCESSED / "tfidf_neighbors.parquet"
+    if tf_path.exists():
+        print(f"  cached: {tf_path.name}")
+    else:
+        tfidf_neighbors(docs).to_parquet(tf_path, index=False)
     if not skip_embeddings:
         E = embed(docs)
         np.save(config.PROCESSED / "embeddings.npy", E.astype(np.float16))
