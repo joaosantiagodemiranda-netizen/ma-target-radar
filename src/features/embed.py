@@ -21,7 +21,7 @@ from src import config
 
 
 def load_docs() -> pd.DataFrame:
-    files = sorted((config.PROCESSED / "text").glob("item1_*.parquet"))
+    files = sorted((config.PROCESSED / "text").glob("item1_[0-9][0-9][0-9][0-9].parquet"))
     df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
     return df.reset_index(drop=True)
 

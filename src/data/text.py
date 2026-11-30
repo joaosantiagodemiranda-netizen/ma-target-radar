@@ -14,14 +14,16 @@ from __future__ import annotations
 
 import json
 import re
+import time
+from pathlib import Path
 
 import pandas as pd
-import requests
 
 from src import config
 
-URL = "https://huggingface.co/datasets/eloukas/edgar-corpus/resolve/main/{y}/{split}.jsonl"
+REPO = "eloukas/edgar-corpus"
 SPLITS = ("train", "validate", "test")
+LOCAL_TMP = Path("/tmp/edgar_corpus")   # local disk, not Drive: fast and deleted after parsing
 
 PENDING_RE = re.compile(
     r"agreement and plan of merger"
@@ -66,22 +68,51 @@ def process_record(d: dict) -> dict | None:
     }
 
 
+def parse_jsonl(path: Path) -> pd.DataFrame:
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for i, line in enumerate(f):
+            if line.strip():
+                rec = process_record(json.loads(line))
+                if rec:
+                    rows.append(rec)
+            if i and i % 2000 == 0:
+                print(f"    parsed {i:,} filings", flush=True)
+    return pd.DataFrame(rows)
+
+
+def fetch(y: int, split: str, retries: int = 5) -> Path:
+    """Download one corpus file with resume support (survives dropped connections)."""
+    from huggingface_hub import hf_hub_download
+    for attempt in range(retries):
+        try:
+            return Path(hf_hub_download(REPO, f"{y}/{split}.jsonl", repo_type="dataset",
+                                        local_dir=LOCAL_TMP))
+        except Exception as e:  # network errors: back off and resume
+            print(f"    download error ({type(e).__name__}: {e}); retry {attempt + 1}/{retries}")
+            time.sleep(10 * (attempt + 1))
+    raise RuntimeError(f"could not download {y}/{split}.jsonl")
+
+
 def build_year(y: int) -> pd.DataFrame:
     out = config.PROCESSED / "text" / f"item1_{y}.parquet"
-    out.parent.mkdir(parents=True, exist_ok=True)
+    part_dir = config.PROCESSED / "text" / "parts"
+    part_dir.mkdir(parents=True, exist_ok=True)
     if out.exists():
         print(f"  cached: {out.name}")
         return pd.read_parquet(out)
-    rows = []
+    parts = []
     for split in SPLITS:
-        with requests.get(URL.format(y=y, split=split), stream=True, timeout=300) as r:
-            r.raise_for_status()
-            for line in r.iter_lines():
-                if line:
-                    rec = process_record(json.loads(line))
-                    if rec:
-                        rows.append(rec)
-    df = pd.DataFrame(rows).drop_duplicates(["cik", "year", "filename"])
+        part = part_dir / f"item1_{y}_{split}.parquet"
+        if not part.exists():
+            t = time.time()
+            print(f"  {y}/{split}: downloading...", flush=True)
+            path = fetch(y, split)
+            print(f"  {y}/{split}: {path.stat().st_size / 1e9:.2f} GB in {time.time() - t:.0f}s, parsing...")
+            parse_jsonl(path).to_parquet(part, index=False)
+            path.unlink(missing_ok=True)          # free local disk
+        parts.append(pd.read_parquet(part))
+    df = pd.concat(parts, ignore_index=True).drop_duplicates(["cik", "year", "filename"])
     df.to_parquet(out, index=False)
     print(f"  {y}: {len(df):,} 10-Ks, pending-deal flag {df.pending_deal.mean():.1%}")
     return df

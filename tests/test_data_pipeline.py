@@ -113,3 +113,13 @@ def test_signal_counts():
          "section_7": "The Board is reviewing strategic alternatives."}
     r = text.process_record(d)
     assert r["sig_activist"] == 2 and r["sig_strategic_alt"] == 1 and r["sig_going_concern"] == 0
+
+
+def test_parse_jsonl(tmp_path):
+    import json as _j
+    p = tmp_path / "t.jsonl"
+    recs = [{"cik": "7", "year": "2012", "filename": "7_2012.txt", "section_1": "Widgets. " * 100,
+             "section_7": ""}, {"cik": "8", "year": "2012", "filename": "8", "section_1": "x"}]
+    p.write_text("\n".join(_j.dumps(r) for r in recs) + "\n")
+    df = text.parse_jsonl(p)
+    assert len(df) == 1 and df.cik.item() == 7
