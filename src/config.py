@@ -61,7 +61,10 @@ EMBED_MODEL = os.environ.get(
     "MTR_EMBED_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 )  # multilingual -> Portuguese teasers live in the same vector space (Brazil demo)
 EMBED_CHUNK_WORDS = 120
-EMBED_MAX_CHUNKS = 10
+# 1 chunk = opening ~120 words of Item 1 (the business overview). Keeps Step 6 feasible on a
+# CPU runtime (~82k chunks instead of ~783k). Set MTR_EMBED_MAX_CHUNKS=10 on a GPU for the
+# fuller mean-pooled representation; docs and queries (peer_engine) use the same value.
+EMBED_MAX_CHUNKS = int(os.environ.get("MTR_EMBED_MAX_CHUNKS", "1"))
 N_NEIGHBORS = 50
 
 # --------------------------------------------------------------------------- modelling
