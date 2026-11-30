@@ -94,7 +94,8 @@ def test_text_record_and_pending_flag():
 
 
 def test_chunks_and_tfidf():
-    assert len(embed.chunks("w " * 5000)) == 10
+    assert len(embed.chunks("w " * 5000, max_chunks=10)) == 10
+    assert len(embed.chunks("w " * 5000)) == embed.config.EMBED_MAX_CHUNKS
     rng = np.random.default_rng(0)
     vocab = ["software", "cloud", "banking", "mining", "copper", "gold", "retail", "stores",
              "apparel", "pharma", "drug", "clinical", "oil", "gas", "drilling"]
