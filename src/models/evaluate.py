@@ -23,6 +23,12 @@ K_LIST = (25, 50, 100)
 MAIN = "M5_gbm_emb"
 
 
+def COVERAGE_MODELS(pred: pd.DataFrame) -> tuple:
+    base = ("M1_logit_palepu", "M3_gbm_sic", MAIN, "M6_logit_all", "M7_ensemble")
+    have = set(pred["model"])
+    return tuple(m for m in base if m in have)
+
+
 def fee_rate(deal_value: np.ndarray) -> np.ndarray:
     """Stylised sell-side fee schedule (declining % with size). Only ratios between
     strategies are reported in the paper, so the level is not critical."""
@@ -111,7 +117,12 @@ def coverage_economics(pred: pd.DataFrame, panel: pd.DataFrame, k: int = 50,
 
     rules = {m: pred[pred.model == m][["obs_id", "p"]] for m in models}
     rules["Largest firms first"] = base[["obs_id"]].assign(p=base["deal_value"])
-    rules["Hottest SIC industry"] = base[["obs_id"]].assign(p=base["sic_deal_activity"] + 1e-9 * base["deal_value"])
+    # rank by SIC deal activity; size only breaks ties. (The old 1e-9 * deal_value tie-break
+    # was ~100 for a $100bn firm and swamped the 0-1 activity share, so this rule silently
+    # reproduced "Largest firms first".) Size enters as a within-year percentile < 1e-6.
+    size_pct = base.groupby("fyear")["deal_value"].rank(pct=True).fillna(0)
+    rules["Hottest SIC industry"] = base[["obs_id"]].assign(
+        p=base["sic_deal_activity"].fillna(-1.0) + 1e-6 * size_pct)
 
     rows = []
     for name, sc in rules.items():
@@ -180,9 +191,12 @@ def run() -> dict[str, pd.DataFrame]:
             bootstrap_diff(pred, "M4_gbm_tfidf", "M3_gbm_sic"),
             bootstrap_diff(pred, MAIN, "M4_gbm_tfidf"),
             bootstrap_diff(pred, MAIN, "M6_logit_all"),
+            *([bootstrap_diff(pred, "M7_ensemble", "M6_logit_all"),
+               bootstrap_diff(pred, "M7_ensemble", "M1_logit_palepu")]
+              if "M7_ensemble" in set(pred.model) else []),
         ]),
-        "coverage_k50": coverage_economics(pred, panel, 50),
-        "coverage_k100": coverage_economics(pred, panel, 100),
+        "coverage_k50": coverage_economics(pred, panel, 50, models=COVERAGE_MODELS(pred)),
+        "coverage_k100": coverage_economics(pred, panel, 100, models=COVERAGE_MODELS(pred)),
         "robustness": robustness(pred, panel, events),
     }
     for k, v in out.items():
