@@ -85,8 +85,8 @@ def attach_docs(obs: pd.DataFrame, docs: pd.DataFrame) -> pd.DataFrame:
         alt = out.loc[miss, ["cik", "doc_year"]].assign(doc_year=lambda d: d["doc_year"] - 1)
         fb = alt.merge(d2.rename(columns={"year": "doc_year"}), on=["cik", "doc_year"], how="left")
         out.loc[miss, keep] = fb[keep].to_numpy()
-        out.loc[miss & fb["doc_row"].notna().to_numpy(), "doc_year"] = alt.loc[
-            fb["doc_row"].notna().to_numpy(), "doc_year"].to_numpy()
+        hit = fb["doc_row"].notna().to_numpy()          # aligned with the `miss` rows only
+        out.loc[out.index[miss][hit], "doc_year"] = alt["doc_year"].to_numpy()[hit]
     # one document can belong to one 10-K only
     dup = out["doc_row"].notna() & out.duplicated("doc_row", keep="first")
     out.loc[dup, "doc_row"] = np.nan
