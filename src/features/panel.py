@@ -193,14 +193,17 @@ def emb_features(p, docs, E, events, ev_dates, k=config.N_NEIGHBORS):
     # (a) nearest neighbours among all 10-Ks of the PREVIOUS fiscal year (filed before t)
     for y, g in p[has].groupby("doc_year"):
         pool = np.where(docs["year"].to_numpy() == int(y) - 1)[0]
+        kk = min(k, len(pool) - 1)
+        if kk < 1:      # no previous-year corpus (e.g. FY2009 docs: corpus starts in 2009)
+            continue    # -> emb neighbour features stay NaN, as tfidf_features already does
         S = E[g["doc_row"].astype(int).to_numpy()] @ E[pool].T
         own = docs["cik"].to_numpy()[pool]
         S[own[None, :] == g["cik"].to_numpy()[:, None]] = -1          # exclude self
-        top = np.argpartition(-S, k, axis=1)[:, :k]
+        top = np.argpartition(-S, kk, axis=1)[:, :kk]
         sims = np.take_along_axis(S, top, axis=1)
         frames.append(pd.DataFrame({
-            "obs_id": np.repeat(g["obs_id"].to_numpy(), k),
-            "date": np.repeat(g["date"].to_numpy(), k),
+            "obs_id": np.repeat(g["obs_id"].to_numpy(), kk),
+            "date": np.repeat(g["date"].to_numpy(), kk),
             "nbr_cik": own[top].ravel(), "sim": sims.ravel()}))
     pairs = pd.concat(frames, ignore_index=True)
     act = deal_activity(pairs, ev_dates, "emb")
