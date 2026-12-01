@@ -124,3 +124,19 @@ def test_parse_jsonl(tmp_path):
     p.write_text("\n".join(_j.dumps(r) for r in recs) + "\n")
     df = text.parse_jsonl(p)
     assert len(df) == 1 and df.cik.item() == 7
+
+
+def test_attach_docs_uses_fiscal_year_no_lookahead():
+    """Corpus `year` is the FISCAL year. A 10-K filed in Mar-2016 for FY2015 must get
+    the 2015 text (not 2016 = next year's report), and a target's final 10-K must match."""
+    from src.features import panel
+    docs = pd.DataFrame({"cik": [1, 1, 2], "year": [2015, 2016, 2015], "accession": None,
+                         "n_words": 1, "pending_deal": False, "sig_activist": [10, 20, 30]})
+    obs = pd.DataFrame({"cik": [1, 2], "fyear": 2016, "accession": ["a", "b"],
+                        "date": pd.to_datetime(["2016-03-01", "2016-03-01"]),
+                        "fy_end": pd.to_datetime(["2015-12-31", "2015-12-31"])})
+    out = panel.attach_docs(obs, docs)
+    assert out["sig_activist"].tolist() == [10, 30]       # own FY2015 report, not FY2016
+    assert out["doc_year"].tolist() == [2015, 2015]
+    # 52/53-week year ending 2 Jan 2016 is fiscal 2015
+    assert panel.fiscal_year(pd.Series(pd.to_datetime(["2016-01-02"]))).item() == 2015

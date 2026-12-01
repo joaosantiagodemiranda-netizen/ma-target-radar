@@ -6,6 +6,8 @@ date t is the 10-K filing date. Every feature uses only information public at t:
   Fundamentals   values reported inside that 10-K (see xbrl.py)
   SIC activity   share of same-SIC3 peers with a deal filing in the 24m before t
   Text activity  same, but peers = 50 nearest neighbours by TF-IDF / embeddings
+  Text peers     nearest neighbours of the firm's report among all reports of the
+                 PREVIOUS fiscal year (every one filed before t)
   Target-like    similarity to firms that were *verifiably* acquired before t
                  (event + 18m completion window < 1 Jan of the filing year)
   Fluidity       1 - cos(own description at t, own description one year earlier)
@@ -53,19 +55,43 @@ def observations(filings: pd.DataFrame) -> pd.DataFrame:
     return ann[["cik", "fyear", "date", "accession"]].reset_index(drop=True)
 
 
+def fiscal_year(fy_end: pd.Series) -> pd.Series:
+    """Fiscal year of a 10-K = year of its period end. 52/53-week years that end in the
+    first days of January belong to the previous fiscal year."""
+    fy = fy_end.dt.year
+    early_jan = (fy_end.dt.month == 1) & (fy_end.dt.day <= 7)
+    return (fy - early_jan.astype(int)).astype("Int64")
+
+
 def attach_docs(obs: pd.DataFrame, docs: pd.DataFrame) -> pd.DataFrame:
+    """Match each 10-K to its Item 1 text.
+
+    EDGAR-CORPUS files carry no accession number and its `year` is the FISCAL year
+    of the report (e.g. FY2015 10-K filed in March 2016 -> year 2015). Matching on
+    the *filing* year would pair a 10-K with the NEXT year's report: future text
+    (look-ahead) for surviving firms, and no text at all for a target's final 10-K
+    (selection bias against targets). We therefore match on (cik, fiscal year of
+    the 10-K's XBRL period end). Retail calendars ending Jan-Mar may be indexed one
+    year earlier in the corpus; that is tried only when the primary key fails.
+    """
     docs = docs.reset_index(drop=True).assign(doc_row=lambda d: np.arange(len(d)))
     keep = ["doc_row", "n_words", "pending_deal"] + [c for c in docs if c.startswith("sig_")]
-    by_acc = obs.merge(docs.dropna(subset=["accession"])[["accession"] + keep],
-                       on="accession", how="left")
-    miss = by_acc["doc_row"].isna()
-    if miss.any():  # fall back on (cik, filing year)
-        d2 = docs.drop_duplicates(["cik", "year"]).rename(columns={"year": "fyear"})
-        fb = by_acc.loc[miss, obs.columns].merge(d2[["cik", "fyear"] + keep],
-                                                 on=["cik", "fyear"], how="left")
-        by_acc.loc[miss, keep] = fb[keep].to_numpy()
-    by_acc["doc_row"] = by_acc["doc_row"].astype("Int64")
-    return by_acc
+    d2 = docs.drop_duplicates(["cik", "year"])[["cik", "year"] + keep]
+    obs = obs.copy()
+    obs["doc_year"] = fiscal_year(obs["fy_end"])
+    out = obs.merge(d2.rename(columns={"year": "doc_year"}), on=["cik", "doc_year"], how="left")
+    miss = out["doc_row"].isna() & (obs["fy_end"].dt.month <= 3).to_numpy()
+    if miss.any():
+        alt = out.loc[miss, ["cik", "doc_year"]].assign(doc_year=lambda d: d["doc_year"] - 1)
+        fb = alt.merge(d2.rename(columns={"year": "doc_year"}), on=["cik", "doc_year"], how="left")
+        out.loc[miss, keep] = fb[keep].to_numpy()
+        out.loc[miss & fb["doc_row"].notna().to_numpy(), "doc_year"] = alt.loc[
+            fb["doc_row"].notna().to_numpy(), "doc_year"].to_numpy()
+    # one document can belong to one 10-K only
+    dup = out["doc_row"].notna() & out.duplicated("doc_row", keep="first")
+    out.loc[dup, "doc_row"] = np.nan
+    out["doc_row"] = out["doc_row"].astype("Int64")
+    return out
 
 
 def attach_fundamentals(obs: pd.DataFrame, fund: pd.DataFrame) -> pd.DataFrame:
@@ -149,8 +175,10 @@ def sic_features(p: pd.DataFrame, ev_dates: pd.DataFrame) -> pd.DataFrame:
 
 
 def tfidf_features(p, nb, ev_dates):
-    pairs = p[["obs_id", "cik", "fyear", "date"]].merge(
-        nb.rename(columns={"year": "fyear"}), on=["cik", "fyear"])
+    # neighbours of the firm's previous fiscal-year report: every document in that
+    # cross-section was filed before t, so the peer set is strictly point-in-time
+    q = p[["obs_id", "cik", "doc_year", "date"]].assign(year=lambda d: d["doc_year"] - 1)
+    pairs = q.merge(nb, on=["cik", "year"])
     act = deal_activity(pairs[["obs_id", "date", "nbr_cik", "sim"]], ev_dates, "tfidf")
     act["tfidf_crowd"] = pairs.sort_values("sim", ascending=False).groupby("obs_id")["sim"].apply(
         lambda s: s.head(10).mean())
@@ -162,9 +190,9 @@ def emb_features(p, docs, E, events, ev_dates, k=config.N_NEIGHBORS):
     docs = docs.reset_index(drop=True)
     has = p["doc_row"].notna()
     frames = []
-    # (a) nearest neighbours among all 10-Ks of the same filing year
-    for y, g in p[has].groupby("fyear"):
-        pool = np.where(docs["year"].to_numpy() == y)[0]
+    # (a) nearest neighbours among all 10-Ks of the PREVIOUS fiscal year (filed before t)
+    for y, g in p[has].groupby("doc_year"):
+        pool = np.where(docs["year"].to_numpy() == int(y) - 1)[0]
         S = E[g["doc_row"].astype(int).to_numpy()] @ E[pool].T
         own = docs["cik"].to_numpy()[pool]
         S[own[None, :] == g["cik"].to_numpy()[:, None]] = -1          # exclude self
@@ -198,8 +226,8 @@ def emb_features(p, docs, E, events, ev_dates, k=config.N_NEIGHBORS):
 
     # (c) fluidity: change of own description vs previous year
     prev = d.assign(year=d["year"] + 1).drop_duplicates(["cik", "year"]).rename(
-        columns={"doc_row": "prev_row", "year": "fyear"})
-    q = p[has][["obs_id", "cik", "fyear", "doc_row"]].merge(prev, on=["cik", "fyear"])
+        columns={"doc_row": "prev_row", "year": "doc_year"})
+    q = p[has][["obs_id", "cik", "doc_year", "doc_row"]].merge(prev, on=["cik", "doc_year"])
     flu = 1 - np.einsum("ij,ij->i", E[q["doc_row"].astype(int)], E[q["prev_row"]])
     act["emb_fluidity"] = pd.Series(flu, index=q["obs_id"].to_numpy())
     return act
@@ -217,33 +245,35 @@ def build(save: bool = True) -> pd.DataFrame:
     E = np.load(P / "embeddings.npy")
 
     attrition = []
-    p = observations(filings); attrition.append(("10-K filings 2010-2020", len(p)))
+
+    def log(step, df):
+        attrition.append((step, len(df), int(df["y"].sum()), round(df["y"].mean(), 4)))
+
+    p = observations(filings).reset_index(drop=True)
+    p = label(p, events)                      # label first, so attrition shows lost targets
+    log("10-K filings 2010-2020", p)
     p = p.merge(comp[["cik", "name", "sic"]], on="cik", how="left")
     excl = np.zeros(len(p), bool)
     for lo, hi in config.EXCLUDED_SIC_RANGES:
         excl |= p["sic"].between(lo, hi).to_numpy()
-    p = p[~excl & p["sic"].notna()]; attrition.append(("excl. financials / missing SIC", len(p)))
+    p = p[~excl & p["sic"].notna()]; log("excl. financials / missing SIC", p)
     p = attach_fundamentals(p, fund)
-    p = p[p["assets_cur"] >= config.MIN_ASSETS_USD]; attrition.append(("XBRL match, assets >= $10m", len(p)))
+    p = p[p["assets_cur"] >= config.MIN_ASSETS_USD]; log("XBRL match, assets >= $10m", p)
     p = attach_docs(p, docs)
-    p = p[p["doc_row"].notna()]; attrition.append(("10-K text available", len(p)))
+    p = p[p["doc_row"].notna()]; log("10-K text matched (fiscal year)", p)
+    p = p[~p["guard_drop"]]; log("excl. deal filing < 90d after 10-K", p)
+    p = p[~p["pending_deal"].astype(bool)]; log("excl. 10-K discloses signed deal", p)
     p = p.reset_index(drop=True)
     p["obs_id"] = np.arange(len(p))
     p["sic3"] = (p["sic"] // 10).astype(int)
 
     p = fundamental_features(p)
-    p = label(p, events)
     ev_dates = events[["cik", "event_date"]]
     p = p.join(sic_features(p, ev_dates), on="obs_id")
     p = p.join(tfidf_features(p, nb, ev_dates), on="obs_id")
     p = p.join(emb_features(p, docs, E, events, ev_dates), on="obs_id")
 
-    drop = p["guard_drop"] | p["pending_deal"].astype(bool)
-    p = p[~drop]; attrition.append(("excl. deals already in play (guard + pending text)", len(p)))
-    p = p.reset_index(drop=True)
-    att = pd.DataFrame(attrition, columns=["step", "obs"])
-    att["targets"] = np.nan
-    att.loc[att.index[-1], "targets"] = p["y"].sum()
+    att = pd.DataFrame(attrition, columns=["step", "obs", "targets", "target_rate"])
     print(att.to_string(index=False))
     print(p.groupby("fyear")["y"].agg(["size", "sum", "mean"]).to_string())
     if save:

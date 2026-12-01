@@ -32,6 +32,8 @@ dependency.
 - **Tuning inside the training window.** Hyperparameters are tuned on the last fully resolved training year.
 - **Deals already in play are removed.** Observations are dropped if a deal filing comes within 90 days of the 10-K, or if the 10-K text discloses a signed merger agreement. This rule is applied regardless of outcome.
 - **Neighbourhood features look backward only.** Deal-activity features count filings strictly before the prediction date. The target-likeness feature uses only deals whose completion was observable before the test year.
+- **Text matched by fiscal year.** EDGAR-CORPUS indexes reports by *fiscal* year and has no accession numbers, so each 10-K is matched to the text of its own fiscal year (from its XBRL period end). Matching on filing year would attach the *next* year's report: future text for survivors, and missing text for targets' final 10-Ks.
+- **Text peer sets use the previous fiscal year.** Every peer report was already filed at the prediction date.
 - **In-fold preprocessing.** Winsorisation bounds and embedding PCA are fitted on training folds only.
 
 ### Label without SDC

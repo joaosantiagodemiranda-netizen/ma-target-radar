@@ -22,8 +22,8 @@ SHOW = {  # model -> (label, colour)
     "M0_base_rate": ("Naive (base rate)", GREY),
     "M1_logit_palepu": ("Palepu logit", SLOTS[0]),
     "M3_gbm_sic": ("GBM + SIC industry", SLOTS[1]),
-    "M4_gbm_tfidf": ("GBM + TF-IDF text", SLOTS[2]),
-    "M5_gbm_emb": ("GBM + embeddings", SLOTS[3]),
+    "M5_gbm_emb": ("GBM + all text", SLOTS[2]),
+    "M7_ensemble": ("Ensemble (GBM + logit)", SLOTS[3]),
 }
 
 plt.rcParams.update({
@@ -104,7 +104,7 @@ def shap_importance(name: str = "M5_gbm_emb", top: int = 15):
     _save(fig, "fig4_shap_dependence.png")
 
 
-def calibration(pred: pd.DataFrame, models=("M1_logit_palepu", "M5_gbm_emb")):
+def calibration(pred: pd.DataFrame, models=("M1_logit_palepu", "M7_ensemble")):
     fig, ax = plt.subplots(figsize=(4.4, 4.0))
     lim = 0
     for m in models:

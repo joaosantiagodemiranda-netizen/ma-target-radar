@@ -49,7 +49,7 @@ def make(out: Path, n_firms: int = 900, dim: int = 32, seed: int = 0) -> None:
                              public_float=A * np.exp(rng.normal(0, 0.4)), shares_out=1e8))
             v = centroids[sectors[i]] + rng.normal(0, 0.8, dim)
             emb.append(v / np.linalg.norm(v))
-            docs.append(dict(cik=cik, year=y, filename=f"{cik}_10K_{y}_{acc}.htm", accession=acc,
+            docs.append(dict(cik=cik, year=y - 1, filename=f"{cik}_{y - 1}.htm", accession=None,  # corpus year = fiscal year
                              n_words=3000, pending_deal=False, sig_strategic_alt=strat,
                              sig_activist=0, sig_going_concern=0, sig_change_control=1,
                              sig_consolidation=0))

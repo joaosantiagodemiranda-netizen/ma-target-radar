@@ -149,7 +149,8 @@ def coverage_economics(pred: pd.DataFrame, panel: pd.DataFrame, k: int = 50,
 
 
 def robustness(pred: pd.DataFrame, panel: pd.DataFrame, events: pd.DataFrame,
-               models=("M1_logit_palepu", "M3_gbm_sic", "M4_gbm_tfidf", MAIN)) -> pd.DataFrame:
+               models=("M1_logit_palepu", "M3_gbm_sic", "M4_gbm_tfidf", MAIN,
+                       "M6_logit_all", "M7_ensemble")) -> pd.DataFrame:
     d = pred[pred.model.isin(models)].merge(
         panel[["obs_id", "cik", "date", "log_assets", "days_to_event"]], on="obs_id")
     d["size_tercile"] = d.groupby(["model", "fyear"])["log_assets"].transform(
