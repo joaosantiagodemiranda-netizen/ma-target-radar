@@ -54,6 +54,8 @@ INDEX_FORMS = MA_FORMS | PERIODIC_FORMS | DEREG_FORMS
 # sheets are not comparable and de-SPAC proxies would be mislabeled as targets.
 EXCLUDED_SIC_RANGES = [(6000, 6999)]
 MIN_ASSETS_USD = 10e6         # drop shells / micro filers
+FLOAT_MAX_USD = 3e12          # public float above this is an XBRL scale error
+FLOAT_ASSET_RATIO_BOUNDS = (1e-3, 100.0)   # plausible public float / total assets
 
 # --------------------------------------------------------------------------- text / embeddings
 TEXT_CHARS_KEEP = 20_000      # first ~3,000 words of Item 1 (business description)
