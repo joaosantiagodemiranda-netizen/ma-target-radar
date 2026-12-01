@@ -99,7 +99,21 @@ def attach_fundamentals(obs: pd.DataFrame, fund: pd.DataFrame) -> pd.DataFrame:
     return obs.merge(fund, on="accession", how="left")
 
 
+def clean_public_float(p: pd.DataFrame) -> pd.DataFrame:
+    """dei:EntityPublicFloat on the 10-K cover is often tagged with the wrong scale
+    (e.g. Albemarle FY2012: 1e18; Qualcomm FY2011: 8.7e16; GE FY2012: 2.0e8). Values
+    above $3tn or outside [0.001x, 100x] total assets are treated as missing."""
+    pf, A = p["public_float"], p["assets_cur"]
+    ratio = pf / A.where(A > 0)
+    bad = (pf > 0) & ((pf > config.FLOAT_MAX_USD) |
+                      ~ratio.between(*config.FLOAT_ASSET_RATIO_BOUNDS))
+    print(f"  public_float: {int(bad.sum())} implausible values set to missing (XBRL scale errors)")
+    p.loc[bad, "public_float"] = np.nan
+    return p
+
+
 def fundamental_features(p: pd.DataFrame) -> pd.DataFrame:
+    p = clean_public_float(p)
     A = p["assets_cur"]
     p["log_assets"] = np.log(A.where(A > 0))
     p["log_float"] = np.log(p["public_float"].where(p["public_float"] > 0))
