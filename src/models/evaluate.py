@@ -111,7 +111,9 @@ def coverage_economics(pred: pd.DataFrame, panel: pd.DataFrame, k: int = 50,
                        models=("M1_logit_palepu", "M3_gbm_sic", MAIN)) -> pd.DataFrame:
     """Targets, deal value and fee pool captured by a K-name coverage list per year."""
     info = panel[["obs_id", "public_float", "assets_cur", "sic_deal_activity"]].copy()
-    info["deal_value"] = info["public_float"].fillna(info["assets_cur"])
+    # public_float is cleaned of XBRL scale errors in panel.clean_public_float; zero or
+    # missing float (e.g. LPs, non-traded filers) falls back to total assets
+    info["deal_value"] = info["public_float"].where(info["public_float"] > 0).fillna(info["assets_cur"])
     info["fee"] = info["deal_value"] * fee_rate(info["deal_value"])
     base = pred[pred.model == MAIN][["obs_id", "fyear", "y"]].merge(info, on="obs_id")
 
