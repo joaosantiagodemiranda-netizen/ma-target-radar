@@ -1,0 +1,51 @@
+cik,name,manual_verdict,takeover,note
+895663,GLOBAL INDUSTRIES LTD,Third-party acquisition,True,Technip 2011
+1141982,Cooper Industries plc,Third-party acquisition,True,Eaton 2012
+1114714,KENEXA CORP,Third-party acquisition,True,IBM 2012
+1335137,China Energy CORP,Insider going-private,True,Rule 13e-3 going-private 2013
+1075656,"iGo, Inc.",Control-stake tender offer,True,Steel Excel tender offer 2013; partial control stake then deregistration
+6292,ANALYSTS INTERNATIONAL CORP,Third-party acquisition,True,American CyberSystems 2013
+1090514,AMERICAN ORIENTAL BIOENGINEERING INC,Insider going-private,True,Issuer-filed Schedule 13E-3 2013-14
+1051114,INNOTRAC CORP,Third-party acquisition,True,Sterling Partners 2013
+883293,VALASSIS COMMUNICATIONS INC,Third-party acquisition,True,Harland Clarke 2014
+850693,ALLERGAN INC,Third-party acquisition,True,Valeant hostile bid failed; acquired by Actavis 2015 (acquirer field picks the failed bidder)
+1487990,AEROFLEX HOLDING CORP.,Third-party acquisition,True,Cobham 2014
+1547063,TAMINCO Corp,Third-party acquisition,True,Eastman 2014
+311471,APCO OIL & GAS INTERNATIONAL INC,Third-party acquisition,True,Pluspetrol 2015
+1092914,Targa Pipeline Partners LP,Parent buys out controlled affiliate,True,Roll-up into Targa Resources 2015
+815065,STERIS CORP,"Reorganisation, not a takeover",False,Redomiciled under new STERIS plc holding company when buying Synergy Health 2015
+1002225,ADVENT SOFTWARE INC /DE/,Third-party acquisition,True,SS&C 2015
+737300,COVER ALL TECHNOLOGIES INC,Third-party acquisition,True,Majesco 2015
+1524471,Exelis Inc.,Third-party acquisition,True,Harris 2015
+79958,PRECISION CASTPARTS CORP,Third-party acquisition,True,Berkshire Hathaway 2016
+890908,DYNACQ HEALTHCARE INC,Insider going-private,True,Chan family tender offer 2015-16
+1331745,"TAL International Group, Inc.",Third-party acquisition,True,Merger with Triton Container 2016
+767884,"Ceres, Inc.",Third-party acquisition,True,Land O'Lakes 2016
+5768,"AMERICAN SCIENCE & ENGINEERING, INC.",Third-party acquisition,True,OSI Systems 2016
+53669,JOHNSON CONTROLS INC,Third-party acquisition,True,Merged into Tyco (inversion structure) 2016
+1328015,Imprivata Inc,Third-party acquisition,True,Thoma Bravo 2016
+42228,GOLDEN ENTERPRISES INC,Third-party acquisition,True,Utz 2016
+1037760,CEPHEID,Third-party acquisition,True,Danaher 2016
+203077,"ST JUDE MEDICAL, LLC",Third-party acquisition,True,Abbott 2017
+919721,TRANS ENERGY INC,Third-party acquisition,True,EQT 2016
+1105705,"WARNER MEDIA, LLC",Third-party acquisition,True,AT&T 2018 (Time Warner)
+719866,ARCTIC CAT INC,Third-party acquisition,True,Textron 2017
+1335293,"Cyalume Technologies Holdings, Inc.",Third-party acquisition,True,Arsenal Capital Partners 2017
+1388195,PharMerica CORP,Third-party acquisition,True,KKR and Walgreens 2017
+1022705,TESCO CORP,Third-party acquisition,True,Nabors 2017
+1365216,"Sucampo Pharmaceuticals, Inc.",Third-party acquisition,True,Mallinckrodt 2018
+1035748,CALLIDUS SOFTWARE INC,Third-party acquisition,True,SAP 2018
+1027884,CHICAGO BRIDGE & IRON CO N V,Third-party acquisition,True,McDermott 2018
+881890,ABAXIS INC,Third-party acquisition,True,Zoetis 2018
+1678531,Envision Healthcare Corp,Third-party acquisition,True,KKR 2018
+1162556,DOVER DOWNS GAMING & ENTERTAINMENT INC,Third-party acquisition,True,Twin River 2019
+792130,DATAWATCH CORP,Third-party acquisition,True,Altair Engineering 2018
+1311538,Castle Brands Inc,Third-party acquisition,True,Pernod Ricard 2019
+1394156,"Diversified Restaurant Holdings, Inc.",Third-party acquisition,True,ICV Partners 2020
+1628738,"Audentes Therapeutics, Inc.",Third-party acquisition,True,Astellas 2020
+918160,Cleveland-Cliffs Steel Holding Corp,Third-party acquisition,True,AK Steel acquired by Cleveland-Cliffs 2020
+24104,CONTINENTAL MATERIALS CORP,Insider going-private,True,Controlling family tender offer 2020
+203527,VARIAN MEDICAL SYSTEMS INC,Third-party acquisition,True,Siemens Healthineers 2021
+1631650,"Aimmune Therapeutics, Inc.",Third-party acquisition,True,Nestle 2020
+354908,"Teledyne FLIR, LLC",Third-party acquisition,True,FLIR Systems acquired by Teledyne 2021
+1033905,LUMINEX CORP,Third-party acquisition,True,DiaSorin 2021
