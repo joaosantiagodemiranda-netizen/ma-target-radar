@@ -59,13 +59,24 @@ pip install -r requirements.txt
 export SEC_USER_AGENT="Your Name your@email.com"   # required by SEC
 
 python run_data.py      # steps 1-6, ~2 h, GPU recommended (or notebooks/01_data_pipeline.ipynb on Colab)
-python run_models.py    # steps 7-10, ~9 min on CPU, regenerates every table and figure
+python run_models.py    # steps 7-11 + label validation, ~12 min on CPU, regenerates every table and figure
 pytest -q               # unit tests + end-to-end test on synthetic data
 ```
 
 Outputs go to `$MTR_ROOT` (default: the repo folder): `data/processed/`,
 `reports/tables/*.csv` and `reports/figures/*.png`. Every number in the manuscript
-comes from these files.
+comes from these files:
+
+| Manuscript | File (`reports/tables/` unless noted) | Produced by |
+|---|---|---|
+| 3.3 Label validation | `label_corroboration.csv`, `label_audit_sample.csv`, `label_known_deals.csv`; manual verdicts in `validation/label_audit_verdicts.csv` | `src/data/label_audit.py` |
+| 3.4 Sample construction | `sample_attrition.csv` | `src/features/panel.py` |
+| 4.1 Model ladder, bootstrap | `summary.csv`, `bootstrap.csv` | `src/models/evaluate.py` |
+| 4.2 Robustness | `robustness_text_gain.csv` (from `robustness.csv`) | `src/models/manuscript_tables.py` |
+| 4.3 Coverage economics | `coverage_k50.csv` | `src/models/evaluate.py` |
+| 4.4 Error analysis | `error_analysis_k50.csv` | `src/models/evaluate.py` |
+| 4.5 SHAP, worked example | `shap_importance.csv`, `worked_examples.csv` | `src/models/manuscript_tables.py` |
+| Figures | `reports/figures/*.png` | `src/models/figures.py` |
 
 **On Google Colab** (how the reported results were produced):
 1. Open `notebooks/01_data_pipeline.ipynb` from GitHub in Colab. It mounts Google
@@ -93,6 +104,9 @@ src/models/cv.py         purged expanding-window splits
 src/models/train.py      8 model ladder + tuning + SHAP
 src/models/evaluate.py   9 statistical + economic evaluation, error analysis, robustness
 src/models/figures.py    10 manuscript figures
+src/models/manuscript_tables.py  11 tables printed only in the manuscript (robustness, SHAP, worked example)
+src/data/label_audit.py  label validation: SEC corroboration, audit sample, known deals
+validation/              manual verdicts for the 50-event label audit
 src/app/peer_engine.py   peer / strategic-buyer search
 tests/                   unit tests, synthetic data generator, end-to-end test
 ```
