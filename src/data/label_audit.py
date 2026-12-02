@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import json
 import zipfile
+from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from src import config
@@ -31,6 +31,8 @@ from src import config
 WINDOW = (-30, config.DELIST_WINDOW_DAYS)
 DEREG = {"25", "25-NSE", "15-12B", "15-12G", "15-15D"}
 N_SAMPLE = 50
+# manual review of the audit sample (EDGAR filings + press releases), committed with the code
+VERDICTS = Path(__file__).resolve().parents[2] / "validation" / "label_audit_verdicts.csv"
 
 # (EDGAR name prefix, year of first deal filing, deal completed?)
 KNOWN_DEALS = [
@@ -38,12 +40,12 @@ KNOWN_DEALS = [
     ("AETNA INC", 2018, True), ("MONSANTO CO", 2016, True),
     ("CELGENE CORP", 2019, True), ("RED HAT INC", 2018, True),
     ("EXPRESS SCRIPTS HOLDING", 2018, True), ("ROCKWELL COLLINS", 2017, True),
-    ("ANADARKO PETROLEUM", 2019, True), ("TIME WARNER INC", 2017, True),
+    ("ANADARKO PETROLEUM", 2019, True), ("WARNER MEDIA", 2017, True),
     ("ST JUDE MEDICAL", 2016, True), ("REYNOLDS AMERICAN", 2017, True),
     ("VALSPAR", 2016, True), ("LINEAR TECHNOLOGY", 2016, True),
     ("ALTERA CORP", 2015, True), ("EMC CORP", 2016, True),
     ("MEDIVATION", 2016, True), ("PANERA BREAD", 2017, True),
-    ("TABLEAU SOFTWARE", 2019, True), ("SPRINT CORP", 2018, True),
+    ("TABLEAU SOFTWARE", 2019, True), ("SPRINT", 2018, True),
     # failed deals: the target kept filing -> label must be 0
     ("HUMANA INC", 2015, False), ("OFFICE DEPOT", 2015, False),
     ("RITE AID", 2016, False), ("AKORN", 2017, False),
@@ -103,7 +105,14 @@ def run() -> dict[str, pd.DataFrame]:
          .groupby("target_cik")["acquirer"].agg(lambda s: "; ".join(sorted(set(s.dropna())))[:80]))
     smp = tgt.sample(N_SAMPLE, random_state=config.RANDOM_STATE).sort_values("event_date")
     smp["acquirer_from_filings"] = smp["cik"].map(a).fillna("")
-    smp["manual_verdict"] = ""
+    if VERDICTS.exists():
+        v = pd.read_csv(VERDICTS)[["cik", "manual_verdict", "takeover"]]
+        smp = smp.merge(v, on="cik", how="left")
+        print("\nManual review of the audit sample:\n"
+              + smp["manual_verdict"].value_counts().to_string()
+              + f"\nprecision (change of control as defined): {smp['takeover'].mean():.0%}")
+    else:
+        smp["manual_verdict"] = ""
     cols = ["cik", "name", "event_date", "forms", "last_periodic", "evidence",
             "acquirer_from_filings", "manual_verdict"]
     smp[cols].to_csv(T / "label_audit_sample.csv", index=False)
