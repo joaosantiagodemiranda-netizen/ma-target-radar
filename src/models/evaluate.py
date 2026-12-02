@@ -118,6 +118,12 @@ def coverage_economics(pred: pd.DataFrame, panel: pd.DataFrame, k: int = 50,
     base = pred[pred.model == MAIN][["obs_id", "fyear", "y"]].merge(info, on="obs_id")
 
     rules = {m: pred[pred.model == m][["obs_id", "p"]] for m in models}
+    # fee-weighted ranking: expected fee = P(target) x fee if acquired. Targets the
+    # hit-rate vs fee-capture trade-off of a pure probability ranking.
+    for m in (MAIN, "M7_ensemble"):
+        if m in set(pred["model"]):
+            s = pred[pred.model == m][["obs_id", "p"]].merge(info[["obs_id", "fee"]], on="obs_id")
+            rules[f"{m} x fee (expected fee)"] = s.assign(p=s["p"] * s["fee"])[["obs_id", "p"]]
     rules["Largest firms first"] = base[["obs_id"]].assign(p=base["deal_value"])
     # rank by SIC deal activity; size only breaks ties. (The old 1e-9 * deal_value tie-break
     # was ~100 for a $100bn firm and swamped the 0-1 activity share, so this rule silently
@@ -148,6 +154,43 @@ def coverage_economics(pred: pd.DataFrame, panel: pd.DataFrame, k: int = 50,
     out["hits_x_random"] = out["targets_hit"] / rnd["targets_hit"]
     out["fees_x_random"] = out["fee_pool_mn"] / rnd["fee_pool_mn"]
     return out
+
+
+def error_analysis(pred: pd.DataFrame, panel: pd.DataFrame, k: int = 50,
+                   model: str = MAIN) -> pd.DataFrame:
+    """Who does a top-K list get right and wrong? Each test year, firms are split into
+    TP (in list, acquired), FP (in list, not acquired), FN (acquired, not in list) and
+    TN, and profiled. 'later_target' = acquired 13-36 months after the 10-K, i.e. after
+    the 12-month label window closed (an early signal rather than a pure miss)."""
+    cols = ["obs_id", "sic", "public_float", "assets_cur", "roa", "leverage",
+            "sales_growth", "cash_assets", "days_to_event"]
+    cols += [c for c in ("emb_target_like", "sic_deal_activity", "sig_strategic_alt")
+             if c in panel.columns]
+    d = pred[pred.model == model].merge(panel[cols], on="obs_id")
+    d["in_list"] = d.groupby("fyear")["p"].rank(ascending=False, method="first") <= k
+    d["group"] = np.select([d.in_list & (d.y == 1), d.in_list & (d.y == 0),
+                            ~d.in_list & (d.y == 1)], ["TP", "FP", "FN"], "TN")
+    d["size_usdm"] = d["public_float"].where(d["public_float"] > 0).fillna(d["assets_cur"]) / 1e6
+    lo = config.GUARD_DAYS + config.LABEL_HORIZON_DAYS
+    d["later_target"] = d["days_to_event"].between(lo + 1, config.GUARD_DAYS + 3 * 365)
+    d["sic2"] = (d["sic"] // 100).astype("Int64")
+    rows = []
+    for g in ("TP", "FP", "FN", "TN"):
+        h = d[d.group == g]
+        if h.empty:
+            continue
+        top = h["sic2"].value_counts(normalize=True).head(1)
+        r = {"group": g, "n": len(h), "median_size_usdm": h["size_usdm"].median(),
+             "median_roa": h["roa"].median(), "median_leverage": h["leverage"].median(),
+             "median_sales_growth": h["sales_growth"].median(),
+             "median_cash_assets": h["cash_assets"].median(),
+             "share_later_target_13_36m": h["later_target"].mean(),
+             "top_sic2": f"{top.index[0]} ({top.iloc[0]:.0%})" if len(top) else ""}
+        for c in ("emb_target_like", "sic_deal_activity", "sig_strategic_alt"):
+            if c in h.columns:
+                r[f"mean_{c}"] = h[c].mean()
+        rows.append(r)
+    return pd.DataFrame(rows)
 
 
 def robustness(pred: pd.DataFrame, panel: pd.DataFrame, events: pd.DataFrame,
@@ -201,11 +244,12 @@ def run() -> dict[str, pd.DataFrame]:
         "coverage_k50": coverage_economics(pred, panel, 50, models=COVERAGE_MODELS(pred)),
         "coverage_k100": coverage_economics(pred, panel, 100, models=COVERAGE_MODELS(pred)),
         "robustness": robustness(pred, panel, events),
+        "error_analysis_k50": error_analysis(pred, panel, 50),
     }
     for k, v in out.items():
         v.to_csv(T / f"{k}.csv", index=False)
     with pd.option_context("display.width", 200, "display.float_format", "{:.3f}".format):
-        for k in ("summary", "bootstrap", "coverage_k50"):
+        for k in ("summary", "bootstrap", "coverage_k50", "error_analysis_k50"):
             print(f"\n--- {k} ---\n{out[k].to_string(index=False)}")
     return out
 
