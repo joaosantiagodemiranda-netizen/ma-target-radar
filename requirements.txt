@@ -1,11 +1,12 @@
-numpy>=1.26
-pandas>=2.1
-pyarrow>=14
-requests>=2.31
-huggingface_hub>=0.23
-scikit-learn>=1.4
-lightgbm>=4.3
-shap>=0.45
-matplotlib>=3.8
-sentence-transformers>=2.7   # data step 6 + peer engine only (GPU recommended)
-pytest>=8
+# Versions used for the reported results (Google Colab, Python 3.13, CPU runtime)
+numpy==2.4.6
+pandas==2.2.3
+pyarrow==23.0.1
+requests==2.32.4
+huggingface_hub==1.33.0
+scikit-learn==1.6.1
+lightgbm==4.6.0
+shap==0.54.1
+matplotlib==3.10.0
+sentence-transformers==5.7.0   # data step 6 + peer engine only
+pytest==8.4.2
