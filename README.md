@@ -21,6 +21,10 @@ practitioner rules of thumb.
 | M4 | LightGBM | + TF-IDF product-market peers (Hoberg & Phillips-style) + text signals |
 | M5 | LightGBM | + multilingual transformer embeddings of the 10-K business description |
 | M6 | Logistic regression | all M5 features (separates feature value from model non-linearity) |
+| M7 | Ensemble | equal-weight average of M5 and M6 probabilities |
+
+Economic evaluation adds two practitioner baselines (largest firms first, hottest
+SIC industry), a random list, and a fee-weighted ranking (P(target) x expected fee).
 
 All data is free and public: SEC EDGAR index, XBRL company facts, SEC
 submissions, and EDGAR-CORPUS for 10-K text. There is no WRDS, CRSP or SDC
@@ -36,6 +40,12 @@ dependency.
 - **Text peer sets use the previous fiscal year.** Every peer report was already filed at the prediction date.
 - **In-fold preprocessing.** Winsorisation bounds and embedding PCA are fitted on training folds only.
 
+### Data cleaning
+- **Missing values.** Median imputation with missing-value indicators (fitted in-fold).
+- **XBRL public float.** Cover-page float is often tagged at the wrong scale (e.g. 1e18).
+  Values above $3tn or outside 0.001x-100x total assets are set to missing
+  (`panel.clean_public_float`, bounds in `config.py`).
+
 ### Label without SDC
 A firm counts as a **completed target** if it is named in a merger proxy,
 information statement, tender-offer filing or 13E-3 schedule, *and* it stops
@@ -49,9 +59,23 @@ pip install -r requirements.txt
 export SEC_USER_AGENT="Your Name your@email.com"   # required by SEC
 
 python run_data.py      # steps 1-6, ~2 h, GPU recommended (or notebooks/01_data_pipeline.ipynb on Colab)
-python run_models.py    # steps 7-10, regenerates every table and figure
+python run_models.py    # steps 7-10, ~9 min on CPU, regenerates every table and figure
 pytest -q               # unit tests + end-to-end test on synthetic data
 ```
+
+Outputs go to `$MTR_ROOT` (default: the repo folder): `data/processed/`,
+`reports/tables/*.csv` and `reports/figures/*.png`. Every number in the manuscript
+comes from these files.
+
+**On Google Colab** (how the reported results were produced):
+1. Open `notebooks/01_data_pipeline.ipynb` from GitHub in Colab. It mounts Google
+   Drive and sets `MTR_ROOT=/content/drive/MyDrive/ma-target-radar`, so a disconnect
+   never loses finished steps (each step is cached; re-run the cell to resume).
+2. Step 6 embeds `MTR_EMBED_MAX_CHUNKS` chunks of 120 words per 10-K (default **1**:
+   the opening of Item 1, ~3 h on CPU, checkpointed per year). Set it to 10 on a GPU
+   for the fuller representation.
+3. For the models, in a new cell:
+   `!MTR_ROOT=/content/drive/MyDrive/ma-target-radar python run_models.py`
 
 Peer and buyer engine (Portuguese or English input):
 ```bash
@@ -67,7 +91,7 @@ src/features/embed.py    6 TF-IDF neighbours + transformer embeddings
 src/features/panel.py    7 firm-year panel, point-in-time features, label
 src/models/cv.py         purged expanding-window splits
 src/models/train.py      8 model ladder + tuning + SHAP
-src/models/evaluate.py   9 statistical + economic evaluation, robustness
+src/models/evaluate.py   9 statistical + economic evaluation, error analysis, robustness
 src/models/figures.py    10 manuscript figures
 src/app/peer_engine.py   peer / strategic-buyer search
 tests/                   unit tests, synthetic data generator, end-to-end test
